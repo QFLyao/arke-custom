@@ -1,0 +1,95 @@
+{
+  "version": "0.14.1",
+  "title": "Arke 0.14.1 SolidWorks 缩略图三阶段增强（历史版本）",
+  "upstream_repo": "Koimsurai/Arke",
+  "release_tag": "v0.14.1",
+  "asset_name": "arke-0.14.1.exe",
+  "source": {
+    "sha256": "7B7EE2A1FF84917B2829C230576EB20BFF2ABEFDE82AFCDB57F7DF8CB8392D8C",
+    "size": 60819456
+  },
+  "patched": {
+    "sha256": "F8AC675F90E826A6815D6DD866A594CD02137E8DDECD18DE6BAEAF9F5995E690",
+    "size": 60819456
+  },
+  "pe": {
+    "text_rva": "0x1000",
+    "text_raw": "0x400"
+  },
+  "operations": [
+    {
+      "id": "stage1_getimage_call",
+      "label": "阶段一：把 GetImage 调用改为跳板",
+      "kind": "rel32_call",
+      "at": "0x1FD2523",
+      "expect": "ff501885c0",
+      "target": "0x2C7414E",
+      "desc": "thumbnail_of 请求闭包内的 call qword ptr [rax+0x18]; test eax,eax"
+    },
+    {
+      "id": "stage1_getimage_trampoline",
+      "label": "阶段一：写入 GetImage 回退跳板（46 字节）",
+      "kind": "write",
+      "at": "0x2C7414E",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "data": "514589c64889d3ff501885c0791c4183fe087516488b07488b08488b014889da4c8d4de84531c0ff501885c059c3",
+      "desc": "flags=8 失败且 eax<0 时用 flags=0 重试同一 IShellItemImageFactory，保留原 test eax,eax 结果返回"
+    },
+    {
+      "id": "stage2a_rows_flag",
+      "label": "阶段二 A：详细信息行请求缩略图（thumbnails false→true）",
+      "kind": "write",
+      "at": "0x10B42B5",
+      "expect": "00",
+      "data": "01",
+      "desc": "render_rows 内 mov byte ptr [rsp+0x30], 0 的立即数"
+    },
+    {
+      "id": "stage2b_size_vector",
+      "label": "阶段二 B：写入私有缩略图尺寸向量 [24,24,0,0]",
+      "kind": "write",
+      "at": "0x2C7BF60",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "data": "0000c0410000c0410000000000000000",
+      "desc": "位于 .text 填充区的 16 字节对齐向量；用私有向量避免影响共享的 [16,16,0,0]"
+    },
+    {
+      "id": "stage2b_size_mul_disp",
+      "label": "阶段二 B：把行内缩略图尺寸乘数改指私有向量",
+      "kind": "rel32_disp",
+      "at": "0x10B93A0",
+      "expect": "1c06c701",
+      "instr_end": "0x10B93A4",
+      "target": "0x2C7BF60",
+      "desc": "详细信息行闭包内 mulps xmm3, [rip+disp] 的 disp32 字段"
+    },
+    {
+      "id": "stage2c_gap_const",
+      "label": "阶段二 C：写入私有间距常量 4.0",
+      "kind": "write",
+      "at": "0x2C7BF70",
+      "expect": "cccccccc",
+      "data": "00008040",
+      "desc": "与尺寸向量相邻的 4 字节 float；24px 缩略图 + 4px 间距 = 表头 16px + 12px = 28px"
+    },
+    {
+      "id": "stage2c_gap_mul_disp",
+      "label": "阶段二 C：把 name_block 间距乘数改指 4.0",
+      "kind": "rel32_disp",
+      "at": "0x107EC16",
+      "expect": "369eca01",
+      "instr_end": "0x107EC1A",
+      "target": "0x2C7BF70",
+      "desc": "name_block 内 mulss xmm0, [rip+disp] 的 disp32 字段（共享 12.0 常量保持不动）"
+    },
+    {
+      "id": "stage3_preview_ja",
+      "label": "阶段三：预览窗格 FileKind::Other 改走 Video/Audio 缩略图分支",
+      "kind": "write",
+      "at": "0x17E594",
+      "expect": "0f87cbecffff",
+      "data": "0f8710000000",
+      "desc": "preview::load::load 中 ja 默认分支改为紧邻的 Video/Audio 分支（调用 shell.video_thumbnail(path, 1600)）"
+    }
+  ]
+}

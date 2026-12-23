@@ -1,0 +1,18 @@
+# 运行时生成：备份、下载缓存、二进制
+backups/
+cache/
+*.exe
+*.pdb
+*.part
+*.tmp-*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
