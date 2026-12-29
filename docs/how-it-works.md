@@ -1,6 +1,6 @@
-# 修改原理与 0.14.2 补丁规格
+# 修改原理与补丁规格（0.14.x / 0.15.2）
 
-本文说明 `arke-custom` 对 Arke 所做的三阶段二进制修改：为什么改、改了哪里、改完为什么能达到效果，以及在 0.14.2 上的验证记录。机器可读的补丁操作在 [`specs/0.14.2.json`](../specs/0.14.2.json)，历史版本在 [`specs/0.14.1.json`](../specs/0.14.1.json)。
+本文说明 `arke-custom` 对 Arke 所做的二进制修改：为什么改、改了哪里、改完为什么能达到效果，以及本机验证记录。机器可读的补丁操作在 [`specs/0.15.2.json`](../specs/0.15.2.json)（当前安装）与 [`specs/0.14.2.json`](../specs/0.14.2.json)、[`specs/0.14.1.json`](../specs/0.14.1.json)（历史版本）。0.15.2 的差异与移植过程见第 8 节。
 
 ## 1. 总体思路
 
@@ -190,3 +190,88 @@ Video/Audio 分支（2/3）调用 `shell.video_thumbnail(path, 1600)` 并转成 
 - **显示复选框**：若在 Arke 设置里打开 `show_checkboxes`，详细信息行内 `name_block` 统一使用 4px 间距，而表头复选框宽度未同步修改，首列可能比表头靠左约 8px。当前设置 `show_checkboxes=false`，不受影响。若需要，下一步可在 `render_header` 的 `name_lead_width` 中补同样的 8px。
 - **版本绑定**：每个规格都绑定官方 exe 的精确 SHA-256 与每个补丁点的原始字节；上游代码/编译器变化导致地址或字节变化时，`apply`/`update` 会拒绝执行，而不会写坏文件。移植步骤见 [porting-guide.md](porting-guide.md)。
 - **符号/重打包**：若上游对同一版本重新打包，官方哈希变化后需要重新核对规格；`update` 也会对比 Release `.sha256` 与规格哈希。
+
+## 8. 0.15.2 的移植与差异（2026-12-29）
+
+0.15.2 重写了列表与预览的加载逻辑，0.14.x 的 8 个补丁点大部分失效，最终只用 **2 个操作** 就恢复了两个效果。
+
+### 8.1 为什么 0.14.2 的跳板不够用
+
+0.14.2 的跳板只在 `flags == 8`（`SIIGBF_THUMBNAILONLY`）时回退，因为当时只有图标视图失败。0.15.2 的预览窗格走 `shell_picture → shell.video_thumbnail(path, 1600)`，传的 flags 不是 8，于是：
+
+- 图标视图：因为 flags=8，跳板回退 → 有缩略图；
+- 预览窗格：flags≠8，跳板不回退 → `PreviewData::Nothing`，右侧仍是巨型类型图标（用户看到的就是“原版新更新的无法看到图”）。
+
+### 8.2 新跳板：任何失败都回退 flags=0
+
+补丁点（RVA，`.text` 内 RVA − 0xC00 即文件偏移）：
+
+| 项目 | 位置 | 原字节 | 改成 |
+| --- | --- | --- | --- |
+| 调用点 | `0x22A96C3` | `FF 50 18 85 C0`（`call [rax+0x18]; test eax,eax`） | `E8 rel32` 跳 `0x2F4038E` |
+| 跳板 | `0x2F4038E`（50 字节 `0xCC`） | `CC…` | 38 字节跳板 + 12 字节 `0xCC` |
+
+跳板汇编（38 字节）：
+
+```asm
+push rcx                     ; 51
+mov  r14d, r8d               ; 45 89 c6   保存 flags（仅用于调试/兼容，逻辑上不再判断）
+mov  rbx, rdx                ; 48 89 d3   保存 SIZE
+call qword ptr [rax+0x18]    ; ff 50 18   第一次 GetImage
+test eax, eax                ; 85 c0
+jns  short done              ; 79 16      成功就直接返回它的结果
+mov  rax, [rdi]              ; 48 8b 07   失败：重新取 IShellItemImageFactory
+mov  rcx, [rax]              ; 48 8b 08
+mov  rax, [rcx]              ; 48 8b 01
+mov  rdx, rbx                ; 48 89 da   同一 SIZE
+lea  r9,  [rbp-0x18]         ; 4c 8d 4d e8 同一 HBITMAP* 出参
+xor  r8d, r8d                ; 45 31 c0   flags = 0
+call qword ptr [rax+0x18]    ; ff 50 18   重试
+done:
+pop  rcx                     ; 59
+ret                          ; c3
+```
+
+SolidWorks 的 `IThumbnailProvider` 对“未缓存的 `THUMBNAILONLY` 请求”返回 `0x8004B200`，而 `flags=0` 会退到旧 `IExtractImage` 路径，拿到 1600px 位图；这正是 0.14.2 阶段一/三依赖的同一机制。
+
+### 8.3 阶段三不需要再改
+
+0.15.2 的 `preview::load::load`（`0x4EA840`）已经内置：
+
+```text
+… design_file → can_raw_thumbnail → if let Some(p) = handler_picture(...) → match kind …
+handler_picture = matches!(kind, Other|Font|Text|Code) && can_handler_thumbnail(entry)
+                  && THUMBNAILS.look_up(ext) → windows_picture(...)
+windows_picture → shell_picture → shell.video_thumbnail(path, 1600)
+```
+
+也就是说，只要 `GetImage` 不再返回失败，`.SLDASM/.SLDPRT/.SLDDRW`（`FileKind::Other`）就会自然走到 `windows_picture`。因此不需要像 0.14.x 那样改 `ja` 分支。
+
+### 8.4 阶段二（详细信息行首缩略图）为什么放弃
+
+0.15.2 的 `crates/app/src/explorer/view/list.rs`：
+
+```rust
+let images = self.media_for(&entries, range.clone(), false, cx);   // 587：images 只喂给 marks
+…
+.visual(entry, theme::icon(), theme::icon(), self.measured.ui_scale)  // 626：行首固定用 16px 类型图标
+```
+
+`images` 只用于 a11y/marks，行首视觉完全由 `theme::icon()` 决定（`theme.rs:709`，全项目 201 处使用，改全局会波及复选框、菜单等）。0.14.x 的 A/B/C 三个补丁（行标志改 true、24px 尺寸向量、4px 间距常量）在 0.15.2 都没有对应物，强行跳转到图标绘制之外会破坏 row 布局，因此 **0.15.2 上不再提供该效果**；需要时 `restore --version 0.14.2 --force`。
+
+### 8.5 定位方法（可复用于下一个版本）
+
+1. 用 `.pdata` 的 `BeginAddress` 建函数索引（`End` 字段有异常值，只用 begin）；
+2. 用 0.14.2 的函数指纹（前 ~16–30 条指令签名）在 0.15.2 中匹配得到候选（`render_rows ≈ 0x1342660`、`load ≈ 0x4EA840`）；
+3. 反汇编确认调用约定与参数槽位（此处 `media_for` 的 `range` 是 16 字节按值走栈，`thumbnails` 才是 `[rsp+0x30]`）；
+4. 用唯一字符串（两个 `ShellEx` 接口 GUID）定位相关函数，例如 `{E357FCCD-A995-4576-B01F-234630154E96}` 在 `.rdata 0x347CF70`；
+5. 先在 `cache\test\` 生成测试 exe，用真实目录做 UI 实测，再进规格。
+
+### 8.6 验证记录（0.15.2，2026-12-29）
+
+- 官方包 `arke-0.15.2.exe`（67,464,704 B，SHA-256 `76E37C4E…B2AA03`）与 Release `.sha256` 一致；
+- `manage.cmd apply --from cache\0.15.2\arke-0.15.2.exe --out <临时文件>` 输出 `D836A05F…ACEC5328`，与规格 `patched.sha256` 一致；
+- 安装后实测（示例目录，文件名“示例-*.SLDxxx”）：
+  - 大图标视图：4 个 SLD 文件均显示真实缩略图（见 [`0.15.2-icons-and-preview.png`](screenshots/0.15.2-icons-and-preview.png)）；
+  - 预览窗格：`.SLDDRW` 显示整张图纸缩略图、`.SLDPRT` 显示零件实体（见 [`0.15.2-preview-pane.png`](screenshots/0.15.2-preview-pane.png)）；
+  - `.hdr`：仍为 HDR 类型图标（系统无对应提供程序），符合预期。

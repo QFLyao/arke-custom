@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Arke 自定义补丁管理器（Windows / Python 3 标准库）。
 
-管理 Arke x64 的三阶段二进制补丁：
-  1. 阶段一：IShellItemImageFactory::GetImage 在 SolidWorks 失败时回退 flags=0；
-  2. 阶段二：详细信息列表行首显示 24px 真实缩略图并与表头对齐；
-  3. 阶段三：右侧预览窗格对 SolidWorks 等 Other 类型显示大缩略图。
+管理 Arke x64 的二进制补丁（按版本规格执行，各版本包含的操作不同）：
+  1. GetImage 回退：IShellItemImageFactory::GetImage 失败时用 flags=0 重试（0.14.x / 0.15.2）；
+  2. 详细信息行首缩略图：列表行显示 24px 真实缩略图并与表头对齐（仅 0.14.x）；
+  3. 预览窗格大图：右侧预览对 SolidWorks 等 Other 类型显示大缩略图（0.14.x 用分支补丁，0.15.2 由 GetImage 回退直接达成）。
 
 用法：
   python tools/arke_custom.py status
@@ -462,7 +462,7 @@ def describe_installed(
     digest = sha256_file(exe)
     version, spec = spec_matching_hash(specs, digest, "patched")
     if spec is not None:
-        return "patched", f"{version} 补丁版（三阶段完整）", version, spec
+        return "patched", f"{version} 补丁版（规格内补丁全部已应用）", version, spec
     version, spec = spec_matching_hash(specs, digest, "source")
     if spec is not None:
         return "official", f"{version} 官方原版（未打补丁）", version, spec
@@ -565,7 +565,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
     after = sha256_file(target)
     if after != spec["patched"]["sha256"].upper():
         raise CliError("写入后校验失败，请立即使用 restore 恢复备份。")
-    print(f"已应用 {version} 三阶段补丁：{target}")
+    print(f"已应用 {version} 补丁：{target}")
     print(f"SHA-256：{after}")
     print(f"官方原版备份：{BACKUPS_DIR / ('official-' + safe_label(version)) / 'arke.exe'}")
     return 0
@@ -859,7 +859,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     else:
         output_data = patch_bytes(official_data, spec)
         output_sha = sha256_bytes(output_data)
-        print(f"已在本地生成 {version} 三阶段补丁版，SHA-256：{output_sha}")
+        print(f"已在本地生成 {version} 补丁版，SHA-256：{output_sha}")
 
     if args.dry_run:
         test_path = cache_dir / f"arke-patched-{version}-test.exe"
@@ -915,7 +915,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_path_args(p)
     p.set_defaults(func=cmd_status)
 
-    p = sub.add_parser("apply", help="给官方版 arke.exe 套用三阶段补丁")
+    p = sub.add_parser("apply", help="给官方版 arke.exe 套用该版本规格里的补丁")
     add_path_args(p)
     p.add_argument("--from", dest="src", help="从指定官方 exe 读取（默认读取当前安装的 arke.exe）")
     p.add_argument("--out", help="只输出到指定文件，不替换安装目录（用于测试/移植）")

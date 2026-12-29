@@ -1,0 +1,39 @@
+{
+  "version": "0.15.2",
+  "title": "Arke 0.15.2 SolidWorks 缩略图增强（GetImage 通用回退）",
+  "upstream_repo": "Koimsurai/Arke",
+  "release_tag": "v0.15.2",
+  "asset_name": "arke-0.15.2.exe",
+  "source": {
+    "sha256": "76E37C4E9DEBA407470CC51FE8DAD23609E622340F9C1F2379CFB150FDB2AA03",
+    "size": 67464704
+  },
+  "patched": {
+    "sha256": "D836A05FEB4552893BEF8EF3E3FCE65D7F6E611E8502FA1F27A73ACC20FB446E",
+    "size": 67464704
+  },
+  "pe": {
+    "text_rva": "0x1000",
+    "text_raw": "0x400"
+  },
+  "operations": [
+    {
+      "id": "getimage_call",
+      "label": "把 IShellItemImageFactory::GetImage 调用改为跳板",
+      "kind": "rel32_call",
+      "at": "0x22A96C3",
+      "expect": "ff501885c0",
+      "target": "0x2F4038E",
+      "desc": "缩略图 GetImage 帮助函数内的 call qword ptr [rax+0x18]; test eax,eax（图标网格与预览窗格共用）"
+    },
+    {
+      "id": "getimage_trampoline",
+      "label": "写入 GetImage 通用回退跳板（38 字节）",
+      "kind": "write",
+      "at": "0x2F4038E",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "data": "514589c64889d3ff501885c07916488b07488b08488b014889da4c8d4de84531c0ff501859c3",
+      "desc": "首次调用返回失败（eax<0）时，不看 flags 一律用 flags=0 重试同一 IShellItemImageFactory，再返回重试结果"
+    }
+  ]
+}

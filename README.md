@@ -1,32 +1,43 @@
 # Arke Custom — SolidWorks 缩略图增强补丁
 
-为 Windows 文件管理器 [Arke（Koimsurai/Arke）](https://github.com/Koimsurai/Arke) 增加三项与 SolidWorks 相关的显示增强。全部改动都是对官方 x64 便携版 `arke.exe` 的**最小定点二进制补丁**，不安装编译器、不修改系统组件。
+为 Windows 文件管理器 [Arke（Koimsurai/Arke）](https://github.com/Koimsurai/Arke) 增加与 SolidWorks 相关的缩略图显示增强。全部改动都是对官方 x64 便携版 `arke.exe` 的**最小定点二进制补丁**，不安装编译器、不修改系统组件。
 
-本仓库地址：[QFLyao/arke-custom](https://github.com/QFLyao/arke-custom)
+本仓库地址：[QFLYao/arke-custom](https://github.com/QFLYao/arke-custom)
 
 > 本仓库是本机安装管理目录，同时按可直接推送到 GitHub 的结构整理。上游 Arke 采用 **AGPL-3.0**，本仓库同样以 AGPL-3.0 发布，且不提交任何 Arke 二进制文件（脚本按官方 Release 下载并校验）。
 
-![详细信息行首缩略图与右侧预览](docs/screenshots/details-and-preview.png)
+**当前安装：Arke 0.15.2 补丁版**，大图标视图与右侧预览窗格都能显示 SolidWorks 真实缩略图：
+
+![0.15.2 大图标视图缩略图与右侧预览](docs/screenshots/0.15.2-icons-and-preview.png)
 
 ## 增强内容
 
-| 阶段 | 效果 | 解决的问题 |
-| --- | --- | --- |
-| 一：GetImage 回退 | `.SLDASM/.SLDPRT/.SLDDRW` 的大图标、列表、预览都能拿到真实缩略图 | SolidWorks 缩略图提供程序对 `flags=8`（`SIIGBF_THUMBNAILONLY`）的未缓存生成请求返回 `0x8004B200`；失败时用 `flags=0` 重试同一 `IShellItemImageFactory`，让它回退到旧 `IExtractImage` 路径 |
-| 二：详细信息行首缩略图 | “详细信息”视图文件名前显示 24px 真实缩略图，文件名与表头“名称”对齐 | 原版 `render_rows` 给列表传 `thumbnails=false`，只显示 16px 文件类型图标 |
-| 三：右侧预览窗格大图 | 选中 `.SLDASM/.SLDPRT/.SLDDRW` 等无内置预览的类型时，右侧显示 1600px 缩略图 | `preview::load::load` 对 `FileKind::Other` 直接返回 `PreviewData::Nothing`，不会尝试系统缩略图 |
+上游在 0.15.x 重写了列表与预览的加载逻辑，因此各版本能恢复的效果不同；某个版本到底打了哪些补丁，以 `specs/<版本>.json` 里的操作列表为准。
+
+| 效果 | 0.14.1 / 0.14.2 | 0.15.2 | 原理 / 现状 |
+| --- | --- | --- | --- |
+| 大图标、中图标视图缩略图 | 阶段一 | 回退补丁 | SolidWorks 缩略图提供程序对 `flags=8`（`SIIGBF_THUMBNAILONLY`）的未缓存生成请求返回 `0x8004B200`；失败时用 `flags=0` 重试同一 `IShellItemImageFactory`，让它回退到旧 `IExtractImage` 路径 |
+| 右侧预览窗格大图 | 阶段三 | 回退补丁（自然达成） | 0.14.x 需把 `preview::load` 里 `FileKind::Other` 的 `ja` 分支改到 `shell.video_thumbnail(path, 1600)`；0.15.2 本身已有 `handler_picture → windows_picture` 通道，`GetImage` 不再失败就自然出图 |
+| 详细信息视图行首 24px 缩略图 | 阶段二（A/B/C） | 无法恢复 | 0.15.2 的 `render_rows` 把行首写死为 `decor.visual(entry, theme::icon(), …)`，不再读媒体缩略图；二进制层面没有可安全改写的分支，只能等上游改源码 |
+
+0.15.2 上想看实图：用**大图标/中图标视图**（`Ctrl+Shift+2` / `Ctrl+Shift+3`），选中后右侧预览窗格显示同一张缩略图：
+
+![0.15.2 预览窗格](docs/screenshots/0.15.2-preview-pane.png)
+
+0.14.2 时代才有的“详细信息行首 24px 缩略图”（如需该效果请 `restore --version 0.14.2`）：
+
+![详细信息行首缩略图与右侧预览（0.14.2）](docs/screenshots/details-and-preview.png)
 
 列表行内 24px 缩略图与文件名间距 4px，行首文字起点为 `24 + 4 = 28px`，与原表头 `16 + 12 = 28px` 对齐；若系统显示缩放不是 100%，尺寸按 Arke 原有逻辑等比缩放。
 
-行首细节放大：
-
-![列表行首缩略图放大](docs/screenshots/row-thumbnails-zoom.png)
+![列表行首缩略图放大（0.14.2）](docs/screenshots/row-thumbnails-zoom.png)
 
 ## 当前支持版本
 
 | Arke 版本 | 官方原版 SHA-256 | 补丁版 SHA-256 | 状态 |
 | --- | --- | --- | --- |
-| **0.14.2** | `152ECC1B60B11FB12C65608CE736326C32B654D764F1341A57E3E3AFAB7AA3B3` | `3126DB945F755492CA2944982351FDE0B38376381A48211E1EC0B22D2693FCD4` | **当前安装，三阶段已在本机验证** |
+| **0.15.2** | `76E37C4E9DEBA407470CC51FE8DAD23609E622340F9C1F2379CFB150FDB2AA03` | `D836A05FEB4552893BEF8EF3E3FCE65D7F6E611E8502FA1F27A73ACC20FB446E` | **当前安装**：图标视图缩略图 + 预览大图，已在本机验证 |
+| 0.14.2 | `152ECC1B60B11FB12C65608CE736326C32B654D764F1341A57E3E3AFAB7AA3B3` | `3126DB945F755492CA2944982351FDE0B38376381A48211E1EC0B22D2693FCD4` | 历史版本：三阶段完整（含详细信息行首缩略图），规格可离线重现 |
 | 0.14.1 | `7B7EE2A1FF84917B2829C230576EB20BFF2ABEFDE82AFCDB57F7DF8CB8392D8C` | `F8AC675F90E826A6815D6DD866A594CD02137E8DDECD18DE6BAEAF9F5995E690` | 历史版本，已记录规格，可离线打补丁 |
 
 补丁结果与官方包的字节差异、完整原理和验证过程见 [docs/how-it-works.md](docs/how-it-works.md)。
@@ -49,7 +60,7 @@
 .\manage.cmd status                     # 查看版本、哈希、进程、自动更新开关
 .\manage.cmd check-update               # 查询 GitHub 最新 Release 与补丁支持情况
 .\manage.cmd update --force             # 下载官方最新版 -> 校验 -> 备份 -> 打补丁 -> 安装
-.\manage.cmd apply --force              # 当前安装是官方原版时，直接套三阶段补丁
+.\manage.cmd apply --force              # 当前安装是官方原版时，套该版本规格里的补丁
 .\manage.cmd restore --list             # 查看仓库里的 exe 备份
 .\manage.cmd restore --version 0.14.2 --force   # 恢复 0.14.2 官方原版
 .\manage.cmd auto-update off --force    # 关闭 Arke 内置自动更新（本机已关闭）
@@ -90,10 +101,11 @@ arke-custom/
 ├─ tools/
 │  └─ arke_custom.py         补丁、状态、更新、回退、自动更新开关（Python 标准库）
 ├─ specs/
-│  ├─ 0.14.2.json            当前版本：官方/补丁哈希与 8 个补丁操作
+│  ├─ 0.15.2.json            当前版本：官方/补丁哈希与 GetImage 回退补丁（2 个操作）
+│  ├─ 0.14.2.json            历史版本：三阶段 8 个补丁操作
 │  └─ 0.14.1.json            历史版本规格
 ├─ docs/
-│  ├─ how-it-works.md        三阶段修改原理、偏移、汇编与验证
+│  ├─ how-it-works.md        各版本补丁原理、偏移、汇编与验证
 │  ├─ update-guide.md        更新/回退操作手册
 │  ├─ porting-guide.md       新版本补丁移植步骤
 │  └─ screenshots/           验证截图
@@ -112,6 +124,6 @@ arke-custom/
 
 ## 已知小限制
 
-- 如果之后在 Arke 设置里开启“显示复选框”，详细信息首列可能比表头靠左约 8px（源于 `name_block` 统一使用 4px 间距，而表头复选框宽度未同步修改）。当前设置 `show_checkboxes=false`，不受影响。
+- 如果之后在 Arke 设置里开启“显示复选框”，0.14.x 的详细信息首列可能比表头靠左约 8px（源于 `name_block` 统一使用 4px 间距，而表头复选框宽度未同步修改）。当前设置 `show_checkboxes=false`，不受影响；0.15.2 不再改间距，无此问题。
 - 补丁针对 x64 便携版 `arke-<版本>.exe` 的固定哈希；官方安装器安装出来的同版本是按同一 Release 打包的同一 exe，但如果上游重新打包导致哈希变化，`apply`/`update` 会因哈希不匹配而拒绝，需要在 `specs` 里核对后更新。
-- 阶段一会让所有在没有缩略图时失败的 `GetImage`（flags=8）重试 flags=0；对普通文件即使仍无缩略图也只是返回类型图标，行为与之前一致。
+- 阶段一 / 0.15.2 的回退补丁会让所有失败的 `GetImage` 调用（任何 flags）重试一次 `flags=0`；对普通文件即使仍无缩略图也只是返回类型图标，行为与之前一致，代价是每个失败项多一次 shell 调用。
