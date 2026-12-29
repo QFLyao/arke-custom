@@ -247,17 +247,26 @@ windows_picture → shell_picture → shell.video_thumbnail(path, 1600)
 
 也就是说，只要 `GetImage` 不再返回失败，`.SLDASM/.SLDPRT/.SLDDRW`（`FileKind::Other`）就会自然走到 `windows_picture`。因此不需要像 0.14.x 那样改 `ja` 分支。
 
-### 8.4 阶段二（详细信息行首缩略图）为什么放弃
+### 8.4 阶段二在 0.15.2 的移植（详细信息行首 24px 缩略图）
 
-0.15.2 的 `crates/app/src/explorer/view/list.rs`：
+**先纠正一个曾经的错误结论**：0.15.2-custom.1 曾判定“0.15.2 行首写死类型图标、无法恢复”。复查源码后确认链路仍在：`render_rows` 的 `images` 会经 `marks.images` → `Decoration::of`（`decor.rs` 370 行）→ `ItemIcon::Own(own.image)` → `visual` 的 `own_visual(...)` 画成真实图片；问题只是 `media_for` 的 `thumbnails` 参数被传成 `false`，于是 `thumb_px = (thumbnails && show_thumbnails).then(...)` 为 `None`，媒体缓存不取缩略图，行首自然退回 `ItemIcon::Type`。
 
-```rust
-let images = self.media_for(&entries, range.clone(), false, cx);   // 587：images 只喂给 marks
-…
-.visual(entry, theme::icon(), theme::icon(), self.measured.ui_scale)  // 626：行首固定用 16px 类型图标
-```
+因此 0.15.2 只需两处小改动（0.14.2 的“4px 间距”补丁在 0.15.2 不需要）：
 
-`images` 只用于 a11y/marks，行首视觉完全由 `theme::icon()` 决定（`theme.rs:709`，全项目 201 处使用，改全局会波及复选框、菜单等）。0.14.x 的 A/B/C 三个补丁（行标志改 true、24px 尺寸向量、4px 间距常量）在 0.15.2 都没有对应物，强行跳转到图标绘制之外会破坏 row 布局，因此 **0.15.2 上不再提供该效果**；需要时 `restore --version 0.14.2 --force`。
+| 补丁 | 位置 | 原字节 | 新内容 | 说明 |
+| --- | --- | --- | --- | --- |
+| A：打开缩略图 | RVA `0x134280D`（`mov byte ptr [rsp+0x30],0` 的立即数） | `00` | `01` | `render_rows` 调 `media_for(&entries, range, false, cx)` 的 `thumbnails` 变 `true` |
+| B1：尺寸常量改私有 24.0 | RVA `0x1342842`（行闭包 `mulss xmm0,[rip+disp32]` 的 disp 字段，指令 `0x134283E`，`instr_end 0x1342846`） | `aa39cc01`（指向共享 `16.0f` @ `0x30061F0`） | 指向 `0x2F481A0` | 该值即行首 `decor.visual(entry, image=Pixels, icon=Pixels, …)` 与 `marks(…, icon, …)` 用的同一结果（编译器 CSE），改一处两者同时变 |
+| B2：写入 24.0f | RVA `0x2F481A0`（`.text` 空洞，32 字节 `CC`，16 字节对齐） | 32×`CC` | `0000c041` 后接 `CC` | `0x41C00000 = 24.0f`，只被 B1 引用 |
+
+实测（0.15.2-custom.2，安装版）：详细信息行首 3 个 SLD 文件均为真实缩略图（[`0.15.2-row-thumbnails-zoom.png`](screenshots/0.15.2-row-thumbnails-zoom.png)），右侧预览窗格正常，文件名起点与表头“名称”仍对齐（行首槽位按 `16+12=28px` 布局，24px 图轻微压入间距，不影响对齐）。
+
+定位要点（可复现）：
+
+1. `.text` RVA→文件偏移 = RVA − `0xC00`；
+2. 在 `render_rows` 内找 `call media_for`（0.15.2 为 `0x134281B → 0x1343850`），其前 5 条指令即含 `C6 44 24 30 00`；
+3. 紧随其后（`media_for` 返回到 `marks` 调用之间）的 `cvtsi2ss xmm0 / mulss 16.0 / divss 100.0 / movss [rsp+0x48],xmm0` 就是行首尺寸（密度 × 16 ÷ 100）；
+4. 保留共享 `16.0f` 不动，在 `.text` 空洞放私有 `24.0f`，只改这一条 `mulss` 的 disp32。
 
 ### 8.5 定位方法（可复用于下一个版本）
 
@@ -270,8 +279,9 @@ let images = self.media_for(&entries, range.clone(), false, cx);   // 587：imag
 ### 8.6 验证记录（0.15.2，2026-12-29）
 
 - 官方包 `arke-0.15.2.exe`（67,464,704 B，SHA-256 `76E37C4E…B2AA03`）与 Release `.sha256` 一致；
-- `manage.cmd apply --from cache\0.15.2\arke-0.15.2.exe --out <临时文件>` 输出 `D836A05F…ACEC5328`，与规格 `patched.sha256` 一致；
+- `manage.cmd apply --from cache\0.15.2\arke-0.15.2.exe --out <临时文件>` 输出 `5DD7A2EC…0855826`（0.15.2-custom.2，含行首缩略图 3 个操作），与规格 `patched.sha256` 一致；
 - 安装后实测（示例目录，文件名“示例-*.SLDxxx”）：
   - 大图标视图：4 个 SLD 文件均显示真实缩略图（见 [`0.15.2-icons-and-preview.png`](screenshots/0.15.2-icons-and-preview.png)）；
+  - 详细信息视图：行首 24px 缩略图为真实实体图/图纸，非类型图标（见 [`0.15.2-details-rows.png`](screenshots/0.15.2-details-rows.png) 与 [`0.15.2-row-thumbnails-zoom.png`](screenshots/0.15.2-row-thumbnails-zoom.png)）；
   - 预览窗格：`.SLDDRW` 显示整张图纸缩略图、`.SLDPRT` 显示零件实体（见 [`0.15.2-preview-pane.png`](screenshots/0.15.2-preview-pane.png)）；
   - `.hdr`：仍为 HDR 类型图标（系统无对应提供程序），符合预期。

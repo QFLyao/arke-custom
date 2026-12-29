@@ -1,6 +1,6 @@
 {
   "version": "0.15.2",
-  "title": "Arke 0.15.2 SolidWorks 缩略图增强（GetImage 通用回退）",
+  "title": "Arke 0.15.2 SolidWorks 缩略图增强（GetImage 通用回退 + 详细信息行首 24px 缩略图）",
   "upstream_repo": "Koimsurai/Arke",
   "release_tag": "v0.15.2",
   "asset_name": "arke-0.15.2.exe",
@@ -9,7 +9,7 @@
     "size": 67464704
   },
   "patched": {
-    "sha256": "D836A05FEB4552893BEF8EF3E3FCE65D7F6E611E8502FA1F27A73ACC20FB446E",
+    "sha256": "5DD7A2ECBD3192F6C79E4C7EB11A50181A51855C3D1E9605F21C456D00855826",
     "size": 67464704
   },
   "pe": {
@@ -34,6 +34,34 @@
       "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "data": "514589c64889d3ff501885c07916488b07488b08488b014889da4c8d4de84531c0ff501859c3",
       "desc": "首次调用返回失败（eax<0）时，不看 flags 一律用 flags=0 重试同一 IShellItemImageFactory，再返回重试结果"
+    },
+    {
+      "id": "rows_thumbnails_flag",
+      "label": "打开详细信息行的缩略图标志",
+      "kind": "write",
+      "at": "0x134280D",
+      "expect": "00",
+      "data": "01",
+      "desc": "render_rows 内 mov byte ptr [rsp+0x30],0 的立即数：media_for 的 thumbnails 由 false 改为 true，行首开始请求真实缩略图"
+    },
+    {
+      "id": "rows_thumb_size_disp",
+      "label": "把行首缩略图尺寸常量改为私有 24.0",
+      "kind": "rel32_disp",
+      "at": "0x1342842",
+      "expect": "aa39cc01",
+      "instr_end": "0x1342846",
+      "target": "0x2F481A0",
+      "desc": "行闭包内 mulss xmm0,[共享 16.0] 的 disp32 改指向私有 24.0f；该值同时作为序号图标/缩略图尺寸传给 decor.visual 与 marks"
+    },
+    {
+      "id": "rows_thumb_size_float",
+      "label": "写入私有 24.0f 常量",
+      "kind": "write",
+      "at": "0x2F481A0",
+      "expect": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "data": "0000c041",
+      "desc": "在 .text 空洞写入 24.0f（0x41C00000），只被 rows_thumb_size_disp 引用"
     }
   ]
 }

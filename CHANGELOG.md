@@ -2,6 +2,19 @@
 
 本项目的版本号跟随被补丁的 Arke 版本；`custom.N` 表示同一 Arke 版本下的补丁/管理脚本迭代。
 
+## 0.15.2-custom.2 — 2026-12-29
+
+- 在 0.15.2 上恢复**详细信息视图行首 24px 缩略图**（此前 0.15.2-custom.1 结论为“无法恢复”，经复查源码与实测推翻）。
+  - 补丁版 SHA-256 由 `D836A05F…0FB446E` 变为 `5DD7A2ECBD3192F6C79E4C7EB11A50181A51855C3D1E9605F21C456D00855826`；官方包哈希不变。
+  - `specs/0.15.2.json` 新增 3 个操作（总数 5 个）：
+    - `rows_thumbnails_flag` @ `0x134280D`：`render_rows` 内 `mov byte ptr [rsp+0x30],0` 的立即数 `0→1`，即 `media_for` 的 `thumbnails` 改为 `true`；
+    - `rows_thumb_size_disp` @ `0x1342842`：行闭包 `mulss xmm0,[共享 16.0]` 的 disp32 改指向私有 `24.0f`（`instr_end 0x1342846`）；
+    - `rows_thumb_size_float` @ `0x2F481A0`：在 `.text` 空洞写入 `24.0f`（`0x41C00000`）。
+  - 原理复查：0.15.2 的 `render_rows` 仍然 `media_for → marks.images → Decoration::of → ItemIcon::Own → decor.visual` 消费媒体缩略图，只是 `media_for` 被传 `thumbnails=false`；此前“行首写死 `theme::icon()`、不再读缩略图”的判断有误。
+- 本机验证（安装版、演示目录 `%TEMP%\arke-demo`、示例文件名）：详细信息行首 3 个 `.SLDPRT/.SLDASM/.SLDDRW` 均为真实缩略图（放大截图可见实体图，非类型图标）；右侧预览窗格正常；大图标视图不受影响；`.hdr` 仍为类型图标。
+- 截图：新增 `docs/screenshots/0.15.2-details-rows.png`、`0.15.2-row-thumbnails-zoom.png`、`0.15.2-icons-small.png`（均使用演示文件名，不含真实工程文件名）。
+- 已知取舍：0.15.2 的行首图标槽位仍按 `16 + 12 = 28px` 参与布局，24px 缩略图会轻微压入间距；文件名起点与表头“名称”对齐（未像 0.14.2 那样另打“间距 12→4”的补丁，实测无需）。
+
 ## 0.15.2-custom.1 — 2026-12-29
 
 - 将 SolidWorks 缩略图补丁移植到官方 0.15.2（x64 便携版，2026-12-28 发布）。
@@ -16,7 +29,7 @@
 - 移植结论（写进 `docs/how-it-works.md` 与 `docs/porting-guide.md`）：
   - 0.14.x 阶段一的“仅 `flags==8` 才回退”在 0.15.2 不够用——预览路径传的 flags 不是 8，因此把跳板改成“任何失败都回退”，一次补丁同时覆盖图标视图与预览窗格；
   - 0.14.x 阶段三的 `ja` 分支补丁在 0.15.2 已不存在（`preview::load` 重写，新增 `handler_picture → windows_picture` 通道）；
-  - **详细信息视图行首 24px 缩略图无法在 0.15.2 恢复**：`render_rows` 已把行首写死为 `theme::icon()`，不再消费媒体缩略图，需要上游改源码。
+  - **详细信息视图行首 24px 缩略图当时结论为“无法在 0.15.2 恢复”**（后续在 `0.15.2-custom.2` 中已推翻并恢复）。
 - 管理脚本：状态/提示文案由“三阶段完整”改为“规格内补丁全部已应用”，`apply` 帮助文本同步；`status` 的“支持的补丁版”变为 `0.14.1, 0.14.2, 0.15.2`。
 - 更新截图：`docs/screenshots/0.15.2-icons-and-preview.png`、`docs/screenshots/0.15.2-preview-pane.png`（演示目录与示例文件名，不含真实工程文件名）。
 

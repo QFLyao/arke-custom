@@ -100,7 +100,7 @@ cd 'D:\Program Files\win arkr\arke-custom'
 ```text
 Arke 路径    : D:\Program Files\win arkr\arke.exe
 文件大小     : 67464704 字节
-SHA-256      : D836A05FEB4552893BEF8EF3E3FCE65D7F6E611E8502FA1F27A73ACC20FB446E
+SHA-256      : 5DD7A2ECBD3192F6C79E4C7EB11A50181A51855C3D1E9605F21C456D00855826
 文件版本     : 0.15.2
 状态         : 0.15.2 补丁版（规格内补丁全部已应用）
 进程         : 未运行

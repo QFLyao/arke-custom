@@ -6,9 +6,9 @@
 
 > 本仓库是本机安装管理目录，同时按可直接推送到 GitHub 的结构整理。上游 Arke 采用 **AGPL-3.0**，本仓库同样以 AGPL-3.0 发布，且不提交任何 Arke 二进制文件（脚本按官方 Release 下载并校验）。
 
-**当前安装：Arke 0.15.2 补丁版**，大图标视图与右侧预览窗格都能显示 SolidWorks 真实缩略图：
+**当前安装：Arke 0.15.2 补丁版**，大图标视图、详细信息视图行首与右侧预览窗格都能显示 SolidWorks 真实缩略图：
 
-![0.15.2 大图标视图缩略图与右侧预览](docs/screenshots/0.15.2-icons-and-preview.png)
+![0.15.2 详细信息行首缩略图与右侧预览](docs/screenshots/0.15.2-details-rows.png)
 
 ## 增强内容
 
@@ -18,25 +18,25 @@
 | --- | --- | --- | --- |
 | 大图标、中图标视图缩略图 | 阶段一 | 回退补丁 | SolidWorks 缩略图提供程序对 `flags=8`（`SIIGBF_THUMBNAILONLY`）的未缓存生成请求返回 `0x8004B200`；失败时用 `flags=0` 重试同一 `IShellItemImageFactory`，让它回退到旧 `IExtractImage` 路径 |
 | 右侧预览窗格大图 | 阶段三 | 回退补丁（自然达成） | 0.14.x 需把 `preview::load` 里 `FileKind::Other` 的 `ja` 分支改到 `shell.video_thumbnail(path, 1600)`；0.15.2 本身已有 `handler_picture → windows_picture` 通道，`GetImage` 不再失败就自然出图 |
-| 详细信息视图行首 24px 缩略图 | 阶段二（A/B/C） | 无法恢复 | 0.15.2 的 `render_rows` 把行首写死为 `decor.visual(entry, theme::icon(), …)`，不再读媒体缩略图；二进制层面没有可安全改写的分支，只能等上游改源码 |
+| 详细信息视图行首 24px 缩略图 | 阶段二（A/B/C） | 3 处小补丁（A/B） | 0.15.2 的 `render_rows` 仍走 `media_for → marks.images → ItemIcon::Own → decor.visual` 链路，只是把 `media_for` 的 `thumbnails` 传成 `false`：把该立即数改成 `1`（A），再把行闭包里共享的 `16.0` 尺寸常量换成私有 `24.0`（B），行首即显示真实缩略图 |
 
-0.15.2 上想看实图：用**大图标/中图标视图**（`Ctrl+Shift+2` / `Ctrl+Shift+3`），选中后右侧预览窗格显示同一张缩略图：
+0.15.2 上三种视图都能看实图：详细信息（`Ctrl+Shift+6`）行首是 24px 缩略图，大图标/中图标视图（`Ctrl+Shift+2` / `Ctrl+Shift+3`）是大幅缩略图，选中后右侧预览窗格显示同一张缩略图：
+
+![0.15.2 大图标视图缩略图与右侧预览](docs/screenshots/0.15.2-icons-and-preview.png)
 
 ![0.15.2 预览窗格](docs/screenshots/0.15.2-preview-pane.png)
 
-0.14.2 时代才有的“详细信息行首 24px 缩略图”（如需该效果请 `restore --version 0.14.2`）：
+行首缩略图放大后可以看到是 SolidWorks 实体图，而不是类型图标（截图中的文件名均为演示用的“示例-*”，不含真实工程文件名）：
 
-![详细信息行首缩略图与右侧预览（0.14.2）](docs/screenshots/details-and-preview.png)
+![0.15.2 行首缩略图放大](docs/screenshots/0.15.2-row-thumbnails-zoom.png)
 
-列表行内 24px 缩略图与文件名间距 4px，行首文字起点为 `24 + 4 = 28px`，与原表头 `16 + 12 = 28px` 对齐；若系统显示缩放不是 100%，尺寸按 Arke 原有逻辑等比缩放。
-
-![列表行首缩略图放大（0.14.2）](docs/screenshots/row-thumbnails-zoom.png)
+说明：0.15.2 的行首图标槽位仍按 `16px + 12px 间距` 参与布局，24px 缩略图会略微压进间距（不改变文件名起点与表头“名称”的对齐）；0.14.2 的版本另外把间距从 12px 改成 4px，两种做法观感基本一致。
 
 ## 当前支持版本
 
 | Arke 版本 | 官方原版 SHA-256 | 补丁版 SHA-256 | 状态 |
 | --- | --- | --- | --- |
-| **0.15.2** | `76E37C4E9DEBA407470CC51FE8DAD23609E622340F9C1F2379CFB150FDB2AA03` | `D836A05FEB4552893BEF8EF3E3FCE65D7F6E611E8502FA1F27A73ACC20FB446E` | **当前安装**：图标视图缩略图 + 预览大图，已在本机验证 |
+| **0.15.2** | `76E37C4E9DEBA407470CC51FE8DAD23609E622340F9C1F2379CFB150FDB2AA03` | `5DD7A2ECBD3192F6C79E4C7EB11A50181A51855C3D1E9605F21C456D00855826` | **当前安装**：图标视图 + 详细信息行首 24px 缩略图 + 预览大图，已在本机验证 |
 | 0.14.2 | `152ECC1B60B11FB12C65608CE736326C32B654D764F1341A57E3E3AFAB7AA3B3` | `3126DB945F755492CA2944982351FDE0B38376381A48211E1EC0B22D2693FCD4` | 历史版本：三阶段完整（含详细信息行首缩略图），规格可离线重现 |
 | 0.14.1 | `7B7EE2A1FF84917B2829C230576EB20BFF2ABEFDE82AFCDB57F7DF8CB8392D8C` | `F8AC675F90E826A6815D6DD866A594CD02137E8DDECD18DE6BAEAF9F5995E690` | 历史版本，已记录规格，可离线打补丁 |
 
